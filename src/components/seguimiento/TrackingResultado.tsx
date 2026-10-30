@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { cn } from "#lib/utils";
 import {
+  estadoEtiqueta,
   estadoTono,
   eventoVisual,
   formatearFecha,
   pasosEnvio,
   TONO,
   type Paso,
+  type PuntoRecojo,
   type TrackingEvento,
   type TrackingPublico,
 } from "#lib/tracking";
@@ -28,6 +30,7 @@ export function TrackingResultado({
   const pasos = pasosEnvio(tracking);
   const eventos = [...tracking.eventos].reverse();
   const ultimo = tracking.ultimo_evento;
+  const esEncomienda = tracking.tipo === "encomienda";
   const consultoGuiaCliente =
     consultado !== tracking.numero_interno.toUpperCase();
 
@@ -55,7 +58,7 @@ export function TrackingResultado({
               Estado del Envío
             </span>
             <h2 className="font-headline-md text-headline-md mt-1 text-white">
-              Guía de Remisión: {tracking.numero_interno}
+              {esEncomienda ? "Encomienda" : "Guía de Remisión"}: {tracking.numero_interno}
             </h2>
             {consultoGuiaCliente && (
               <p className="text-sm opacity-70 mt-1">
@@ -82,7 +85,7 @@ export function TrackingResultado({
               />
             </span>
             <span className="font-label-md text-label-md uppercase">
-              {tracking.estado}
+              {estadoEtiqueta(tracking.estado)}
             </span>
           </div>
         </div>
@@ -91,7 +94,7 @@ export function TrackingResultado({
           <DatoCabecera label="Origen" valor={tracking.origen_distrito} />
           <DatoCabecera label="Destino" valor={tracking.destino_distrito} />
           <DatoCabecera
-            label="Fecha de traslado"
+            label={esEncomienda ? "Enviada" : "Fecha de traslado"}
             valor={formatearFecha(tracking.fecha_traslado, false)}
           />
           <DatoCabecera
@@ -121,7 +124,7 @@ export function TrackingResultado({
         <Aviso
           icono="cancel"
           className="bg-[#ffdad6] text-[#93000a]"
-          texto="Esta guía fue anulada. Si tienes dudas, comunícate con nuestra Central de Operaciones."
+          texto={`${esEncomienda ? "Esta encomienda fue anulada" : "Esta guía fue anulada"}. Si tienes dudas, comunícate con nuestra Central de Operaciones.`}
         />
       ) : (
         <>
@@ -134,6 +137,13 @@ export function TrackingResultado({
           )}
           <Pasos pasos={pasos} />
         </>
+      )}
+
+      {tracking.punto_recojo && tracking.estado !== "Anulada" && (
+        <PuntoRecojoCard
+          punto={tracking.punto_recojo}
+          lista={tracking.estado === "En destino"}
+        />
       )}
 
       <div className="border-t border-outline-variant p-6 md:p-12">
@@ -182,6 +192,61 @@ export function TrackingResultado({
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Dónde recoger la encomienda: la oficina de destino. */
+function PuntoRecojoCard({ punto, lista }: { punto: PuntoRecojo; lista: boolean }) {
+  const lugar = [punto.distrito, punto.provincia, punto.departamento]
+    .filter((p, i, todos) => p && todos.indexOf(p) === i)
+    .map((p) => p.charAt(0) + p.slice(1).toLowerCase())
+    .join(", ");
+  return (
+    <div
+      className={cn(
+        "border-t border-outline-variant p-6 md:px-12 flex flex-col md:flex-row md:items-center justify-between gap-4",
+        lista && "bg-emerald-50",
+      )}
+    >
+      <div className="flex items-start gap-3 min-w-0">
+        <span className="material-symbols-outlined text-secondary mt-0.5">storefront</span>
+        <div className="min-w-0">
+          <p className="text-xs uppercase font-bold text-on-surface-variant">
+            {lista ? "Ya puedes recogerla en" : "Se recoge en"}
+          </p>
+          <p className="font-headline-sm text-headline-sm text-primary">{punto.nombre}</p>
+          <p className="font-body-sm text-body-sm text-on-surface-variant">
+            {punto.direccion}
+            {lugar && ` · ${lugar}`}
+          </p>
+          {punto.referencia && (
+            <p className="text-xs text-on-surface-variant">Referencia: {punto.referencia}</p>
+          )}
+          <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs text-on-surface-variant">
+            {punto.horario && <span>Horario: {punto.horario}</span>}
+            {punto.telefono && (
+              <a className="hover:text-secondary" href={`tel:${punto.telefono.replace(/\s/g, "")}`}>
+                Teléfono: {punto.telefono}
+              </a>
+            )}
+          </div>
+          {lista && (
+            <p className="text-xs font-bold text-emerald-800 mt-2">
+              Lleva tu documento de identidad y la clave de recojo que te dio quien envió.
+            </p>
+          )}
+        </div>
+      </div>
+      <a
+        className="inline-flex items-center gap-1 self-start md:self-center rounded-lg border border-outline-variant px-3 py-1.5 font-label-md text-label-md text-primary hover:border-secondary hover:text-secondary transition-colors"
+        href={`https://www.google.com/maps/dir/?api=1&destination=${punto.latitud},${punto.longitud}`}
+        rel="noreferrer"
+        target="_blank"
+      >
+        <span className="material-symbols-outlined text-[18px]">directions</span>
+        CÓMO LLEGAR
+      </a>
     </div>
   );
 }

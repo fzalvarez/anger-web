@@ -97,7 +97,7 @@ export default function SeguimientoPage() {
                   aria-label="Número de guía de remisión"
                   autoComplete="off"
                   className="w-full border-none outline-none focus:ring-0 font-body-md text-body-md bg-transparent placeholder-outline py-3 uppercase placeholder:normal-case"
-                  placeholder="Ej: EG07-1043 o la guía de tu empresa (T001-217387)"
+                  placeholder="Ej: EG07-1043, la guía de tu empresa (T001-217387) o tu encomienda (LIM1-125)"
                   type="text"
                   value={tracking}
                   onChange={(event) => setTracking(event.target.value)}

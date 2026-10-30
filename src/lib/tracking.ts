@@ -13,6 +13,28 @@ export type GuiaEstado =
   | "Observada"
   | "Anulada";
 
+/** Estados de una encomienda (paquetería de oficina a oficina). */
+export type EncomiendaEstado =
+  | "Registrada"
+  | "En tránsito"
+  | "En destino"
+  | "Entregada"
+  | "Anulada";
+
+/** Oficina donde se recoge una encomienda. */
+export interface PuntoRecojo {
+  nombre: string;
+  direccion: string;
+  referencia: string | null;
+  distrito: string;
+  provincia: string;
+  departamento: string;
+  telefono: string | null;
+  horario: string | null;
+  latitud: number;
+  longitud: number;
+}
+
 export interface TrackingEvento {
   id: string;
   tipo: string;
@@ -29,13 +51,16 @@ export interface TrackingPublico {
   numero_interno: string;
   /** Guías del cliente consolidadas en esta guía; también sirven para buscar. */
   guias_cliente: string[];
-  estado: GuiaEstado;
+  estado: GuiaEstado | EncomiendaEstado;
   fecha_traslado: string;
   origen_distrito: string;
   destino_distrito: string;
   /** En orden cronológico (el más antiguo primero). */
   eventos: TrackingEvento[];
   ultimo_evento: TrackingEvento | null;
+  /** "encomienda" para paquetería; ausente en backends anteriores (= guía). */
+  tipo?: "guia" | "encomienda";
+  punto_recojo?: PuntoRecojo | null;
 }
 
 export class TrackingNotFoundError extends Error {}
@@ -74,17 +99,25 @@ export const TONO: Record<Tono, { pill: string; punto: string }> = {
   danger: { pill: "bg-[#ffdad6] text-[#93000a]", punto: "bg-[#ba1a1a]" },
 };
 
-const ESTADO_TONO: Record<GuiaEstado, Tono> = {
+const ESTADO_TONO: Record<GuiaEstado | EncomiendaEstado, Tono> = {
   Pendiente: "neutral",
   Programada: "neutral",
+  Registrada: "neutral",
   "En tránsito": "info",
+  // Encomienda en la oficina de destino, lista para recoger.
+  "En destino": "success",
   Entregada: "success",
   Observada: "warning",
   Anulada: "danger",
 };
 
-export function estadoTono(estado: GuiaEstado): Tono {
+export function estadoTono(estado: GuiaEstado | EncomiendaEstado): Tono {
   return ESTADO_TONO[estado] ?? "neutral";
+}
+
+/** Texto del estado para quien consulta. */
+export function estadoEtiqueta(estado: GuiaEstado | EncomiendaEstado): string {
+  return estado === "En destino" ? "Lista para recoger" : estado;
 }
 
 /** "En Tránsito" → "en transito": los tipos históricos no siempre siguen el catálogo. */
@@ -160,6 +193,14 @@ const PASOS: { titulo: string; texto: string; icono: string; claves: string[] }[
   },
 ];
 
+// Los mismos 4 pasos, con los textos de una encomienda.
+const TEXTOS_ENCOMIENDA: { titulo: string; texto: string }[] = [
+  { titulo: "Encomienda registrada", texto: "Recibida en la oficina de origen." },
+  { titulo: "En tránsito", texto: "En camino a la oficina de destino." },
+  { titulo: "Lista para recoger", texto: "Ya está en la oficina de destino." },
+  { titulo: "Entregada", texto: "Recogida por el destinatario." },
+];
+
 function marcaPaso(evento: TrackingEvento, paso: number): boolean {
   const t = normalizar(evento.tipo);
   return PASOS[paso].claves.some((c) => t.includes(c));
@@ -173,7 +214,11 @@ function marcaPaso(evento: TrackingEvento, paso: number): boolean {
 function pasoActual(tracking: TrackingPublico): number {
   if (tracking.estado === "Entregada") return 3;
   const porEstado =
-    tracking.estado === "En tránsito" || tracking.estado === "Observada" ? 1 : 0;
+    tracking.estado === "En destino"
+      ? 2
+      : tracking.estado === "En tránsito" || tracking.estado === "Observada"
+        ? 1
+        : 0;
   const porEventos = [3, 2, 1].find((paso) =>
     tracking.eventos.some((e) => marcaPaso(e, paso)),
   );
@@ -183,11 +228,12 @@ function pasoActual(tracking: TrackingPublico): number {
 /** Línea de avance de 4 pasos derivada del estado y los eventos públicos. */
 export function pasosEnvio(tracking: TrackingPublico): Paso[] {
   const actual = pasoActual(tracking);
+  const encomienda = tracking.tipo === "encomienda";
   return PASOS.map((paso, i) => {
     const evento = tracking.eventos.find((e) => marcaPaso(e, i));
     return {
-      titulo: paso.titulo,
-      texto: paso.texto,
+      titulo: encomienda ? TEXTOS_ENCOMIENDA[i].titulo : paso.titulo,
+      texto: encomienda ? TEXTOS_ENCOMIENDA[i].texto : paso.texto,
       icono: paso.icono,
       fecha: evento?.fecha_evento ?? (i === 0 ? tracking.fecha_traslado : null),
       completado: i <= actual,
